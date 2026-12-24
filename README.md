@@ -47,7 +47,7 @@ python -m pip install lxml Pillow pypdf pypdfium2 beautifulsoup4
 
 - `lxml`：處理 EPUB / XHTML / OPF 等 XML 結構。
 - `Pillow`：處理圖片讀取、尺寸判斷與轉換。
-- `pypdf`：處理 PDF 相關資源；專案內已有 bundled 版本，額外安裝可作為保險。
+- `pypdf`：處理 PDF 相關資源；必須安裝（專案內的 bundled 版本僅在作為 Calibre 外掛執行時使用）。
 - `pypdfium2`：未安裝 Calibre 時，用於將 PDF 頁面轉成圖片。
 - `beautifulsoup4`：提供 `lxml.html.soupparser` 相關路徑的保險依賴。
 
