@@ -508,7 +508,7 @@ class EPUB_Output(object):
             else:
                 self.ncx_toc.append(TocEntry("Content", target=self.book_parts[0].filename))
 
-        if not KEEP_PAGE_NUMBERS:
+        if not self.keep_page_list():
             self.remove_page_markers()
 
         if not self.generate_epub2:
@@ -544,12 +544,17 @@ class EPUB_Output(object):
 
         return self.zip_epub()
 
+    def keep_page_list(self):
+        return KEEP_PAGE_NUMBERS
+
     def remove_page_markers(self):
         self.pagemap = []
+        link_targets = self.linked_ids()
 
         for book_part in self.book_parts:
             for elem in list(book_part.html.iter("*")):
-                if re.match(r"^page_[0-9]+$", elem.get("id", "")) is None:
+                elem_id = elem.get("id", "")
+                if re.match(r"^page_[0-9]+$", elem_id) is None or elem_id in link_targets:
                     continue
 
                 elem.attrib.pop("id", None)
@@ -566,6 +571,21 @@ class EPUB_Output(object):
                                 prev.tail = (prev.tail or "") + tail
                             else:
                                 parent.text = (parent.text or "") + tail
+
+    def linked_ids(self):
+        uris = [g.target for g in self.guide]
+
+        def add_toc_targets(ncx_toc):
+            for toc_entry in ncx_toc:
+                uris.append(toc_entry.target)
+                add_toc_targets(toc_entry.children)
+
+        add_toc_targets(self.ncx_toc)
+
+        for book_part in self.book_parts:
+            uris.extend(e.get("href") for e in book_part.html.iter("a"))
+
+        return {uri.partition("#")[2] for uri in uris if uri}
 
     def fix_html_id(self, id):
         if self.illustrated_layout:

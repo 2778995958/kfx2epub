@@ -1017,8 +1017,11 @@ class KFX_EPUB_Content(object):
                     else:
                         orig_save_resources = self.save_resources
                         self.save_resources = False
-                        self.process_story(alt_content_story, etree.Element("div"), book_part, writing_mode, image_role)
+                        alt_content_elem = etree.Element("div")
+                        self.process_story(alt_content_story, alt_content_elem, book_part, writing_mode, image_role)
                         self.save_resources = orig_save_resources
+                        # the table stands in for its alternate content
+                        self.move_anchors(alt_content_elem, content_elem)
                 else:
                     log.warning("%s content has unknown %s annotation type: %s" % (self.content_context, content_type, annotation_type))
 
@@ -1550,6 +1553,9 @@ class KFX_EPUB_Content(object):
                 log.info("content_elem: %s" % etree.tostring(content_elem))
 
             parent.append(content_elem)
+
+        elif not is_top_level:
+            self.move_discarded_anchors(content_elem, parent)
 
         self.pop_context()
 

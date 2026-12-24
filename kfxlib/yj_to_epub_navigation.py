@@ -45,6 +45,8 @@ class KFX_EPUB_Navigation(object):
         self.position_anchors = {}
         self.anchor_positions = {}
         self.used_anchors = set()
+        self.missing_anchors = {}
+        self.unneeded_anchors = set()
         self.immovable_anchors = set()
         self.page_anchor_id_label = {}
         self.anchor_heading_level = {}
@@ -364,10 +366,13 @@ class KFX_EPUB_Navigation(object):
         if self.position_anchors:
             pos = []
             for id in self.position_anchors:
-                for offset in self.position_anchors[id]:
-                    pos.append("%s.%s" % (id, offset))
+                for offset, anchor_names in self.position_anchors[id].items():
+                    # skip what report_missing_anchors covered and the pages of a list that is not written
+                    if any(name not in self.missing_anchors and name not in self.unneeded_anchors for name in anchor_names):
+                        pos.append("%s.%s" % (id, offset))
 
-            log.error("Failed to locate %d referenced positions: %s" % (len(pos), ", ".join(truncate_list(sorted(pos)))))
+            if pos:
+                log.error("Failed to locate %d referenced positions: %s" % (len(pos), ", ".join(truncate_list(sorted(pos)))))
 
     def register_link_id(self, eid, kind):
         return self.register_anchor("%s_%s" % (kind, eid), (eid, 0))
@@ -427,16 +432,34 @@ class KFX_EPUB_Navigation(object):
         if "id" in old_root.attrib and "id" not in target_elem.attrib:
             target_elem.set("id", old_root.get("id"))
 
+    def move_discarded_anchors(self, discarded_elem, parent):
+        # Positions inside content that is left out stay valid: point them to the
+        # nearest kept element before it, or to the start of the parent.
+        anchor_names = [name for name, elem in self.anchor_elem.items() if root_element(elem) is discarded_elem]
+        if not anchor_names:
+            return
+
+        target_elem = parent[-1] if len(parent) else parent
+        self.move_anchors(discarded_elem, target_elem)
+
+        if not target_elem.get("id", ""):  # the id keeps the element from being merged away
+            target_elem.set("id", self.get_anchor_id(anchor_names[0]))
+
     def get_anchor_uri(self, anchor_name):
         self.used_anchors.add(anchor_name)
 
         if anchor_name in self.anchor_uri:
             return self.anchor_uri[anchor_name]
 
-        positions = self.anchor_positions.get(anchor_name, [])
-        log.error("Failed to locate uri for anchor: %s (position: %s)" % (
-                anchor_name, ", ".join([self.position_str(p) for p in sorted(positions)])))
-        return "/MISSING_ANCHOR_" + self.fix_html_id(anchor_name)
+        return None
+
+    def note_missing_anchor(self, anchor_name, description):
+        self.missing_anchors.setdefault(anchor_name, description)
+
+    def report_missing_anchors(self):
+        if self.missing_anchors:
+            log.warning("Left out navigation entries or links whose position is not in the converted text: %s" % (
+                    ", ".join(truncate_list(list(self.missing_anchors.values())))))
 
     def report_duplicate_anchors(self):
         for anchor_name, positions in self.anchor_positions.items():
@@ -451,7 +474,7 @@ class KFX_EPUB_Navigation(object):
         return uri[7:]
 
     def id_of_anchor(self, anchor, filename):
-        url = self.get_anchor_uri(anchor)
+        url = self.get_anchor_uri(anchor) or ""
         purl = urllib.parse.urlparse(url)
 
         if purl.path != filename or not purl.fragment:
@@ -474,7 +497,8 @@ class KFX_EPUB_Navigation(object):
                     self.anchor_uri[anchor_name] = "%s#%s" % (book_part.filename, elem_id)
                     break
             else:
-                log.error("Failed to locate element within book parts for anchor %s" % anchor_name)
+                # reported by report_missing_anchors if anything refers to it
+                log.debug("Failed to locate element within book parts for anchor %s" % anchor_name)
 
         self.anchor_elem = None
 
@@ -504,25 +528,55 @@ class KFX_EPUB_Navigation(object):
             body = book_part.body()
             for e in body.iter("*"):
                 if e.tag == "a" and e.get("href", "").startswith("anchor:"):
-                    uri = self.get_anchor_uri(self.anchor_from_uri(e.attrib.pop("href")))
-                    if uri:
+                    anchor_name = self.anchor_from_uri(e.attrib.pop("href"))
+                    uri = self.get_anchor_uri(anchor_name)
+                    if uri is None:
+                        self.note_missing_anchor(anchor_name, "link \"%s\"" % (
+                            " ".join("".join(e.itertext()).split())[:40] or anchor_name))
+                    elif uri:
                         e.set("href", self.clean_text_for_lxml(urlrelpath(uri, ref_from=book_part.filename)))
 
-        for g in self.guide:
-            g.target = self.get_anchor_uri(g.anchor)
+        def with_target(entries, description):
+            located = []
+            for entry in entries:
+                entry.target = self.get_anchor_uri(entry.anchor)
+                if entry.target is None:
+                    self.note_missing_anchor(entry.anchor, description(entry))
+                else:
+                    located.append(entry)
 
-        for p in self.pagemap:
-            p.target = self.get_anchor_uri(p.anchor)
+            return located
+
+        self.guide = with_target(self.guide, lambda g: "landmark \"%s\"" % (g.title or g.guide_type))
+
+        if self.keep_page_list():
+            self.pagemap = with_target(self.pagemap, lambda p: "page %s" % p.label)
+        else:
+            self.unneeded_anchors.update(p.anchor for p in self.pagemap)
+            self.pagemap = []
 
         def resolve_toc_target(ncx_toc):
+            located = []
             for toc_entry in ncx_toc:
+                if toc_entry.children:
+                    toc_entry.children = resolve_toc_target(toc_entry.children)
+
                 if toc_entry.anchor:
                     toc_entry.target = self.get_anchor_uri(toc_entry.anchor)
+                    if toc_entry.target is None:
+                        self.note_missing_anchor(toc_entry.anchor, "contents entry \"%s\"" % toc_entry.title)
+                        if not toc_entry.children:
+                            continue
 
-                if toc_entry.children:
-                    resolve_toc_target(toc_entry.children)
+                        # keep the heading of the group, on its first entry
+                        toc_entry.target = toc_entry.children[0].target
 
-        resolve_toc_target(self.ncx_toc)
+                located.append(toc_entry)
+
+            return located
+
+        self.ncx_toc = resolve_toc_target(self.ncx_toc)
+        self.report_missing_anchors()
 
 
 def root_element(elem):
