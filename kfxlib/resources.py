@@ -248,6 +248,7 @@ class PdfImageResource(ImageResource):
         return self.page_nums == list(range(1, self.total_pages + 1))
 
     def page_number_ranges(self):
+        # page_nums are 1-based, pypdf expects 0-based (start, stop) ranges
         ranges = []
         start = end = None
 
@@ -257,11 +258,11 @@ class PdfImageResource(ImageResource):
             elif page_num == end + 1:
                 end = page_num
             else:
-                ranges.append((start, end + 1))
+                ranges.append((start - 1, end))
                 start = end = page_num
 
         if start is not None:
-            ranges.append((start, end + 1))
+            ranges.append((start - 1, end))
 
         return ranges
 
