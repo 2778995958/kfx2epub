@@ -389,9 +389,19 @@ def classify_exception(ex, recognized):
             "Unknown main file type", "No KFX containers", "not in KFX format",
             "Unable to determine KFX container type", "MOBI")):
         return CliError("INPUT_NOT_KFX", "輸入不是可辨識的 KFX 檔案。", repr(ex))
-    if recognized and any(marker in message for marker in (
-            "too short", "signature is incorrect", "is insufficient", "not IonStruct",
-            "entity signature", "Container is too short", "Container header", "entity header")):
+    # Messages raised by kfxlib while parsing a damaged container (matched case-insensitively).
+    lowered = message.lower()
+    if recognized and any(marker in lowered for marker in (
+            # KFX container and entities
+            "too short", "signature is incorrect", "not large enough for entity", "info has extra data",
+            # Ion binary data
+            "insufficient data", "expected single ion value", "deserialize_annotated_value returned",
+            "expected annotation", "unexpected ion version marker", "unknown ionbool flag",
+            "ionfloat unexpected data length", "ionvluint padded", "ionvluint data value is too large",
+            "unexpected -0 value", "binaryionint data padded", "lpad0, length", "iontimestamptz has",
+            "ionannotation has", "ionannotation cannot be",
+            # document symbol table
+            "unexpected imports value", "import symbol table", "symbol has zero length")):
         return CliError("CORRUPT_INPUT", "KFX 檔案不完整或已損壞。", repr(ex))
     return CliError("INTERNAL_ERROR", "未預期的內部錯誤。", repr(ex))
 
