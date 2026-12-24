@@ -682,6 +682,8 @@ def run_subcommand(command, args):
     parsed = None
     try:
         parsed = parse_subcommand(command, args)
+        if os.environ.get("KFX2EPUB_VERBOSE") == "1":
+            parsed["globals"]["verbose"] = True
         configure_output(parsed["globals"])
 
         if parsed["help"]:
