@@ -254,18 +254,18 @@ def configure_output(globals_):
     verbose = globals_.get("verbose", False)
     log_file = globals_.get("log_file")
 
-    handler_stream = sys.stderr
     if log_file:
         log_path = os.path.abspath(log_file)
         parent = os.path.dirname(log_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
         log_handle = open(log_path, "w", encoding="utf-8", newline="\n")
-        handler_stream = TeeWriter(sys.stderr, log_handle)
-        sys.stderr = handler_stream
-
-    if quiet:
+        # With --quiet only the console is silenced; the log file still gets messages.
+        sys.stderr = log_handle if quiet else TeeWriter(sys.stderr, log_handle)
+    elif quiet:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+    if quiet and not log_file:
         level = logging.CRITICAL + 1
     else:
         level = logging.INFO if verbose else logging.WARNING
@@ -273,7 +273,7 @@ def configure_output(globals_):
     root = logging.getLogger()
     for existing in root.handlers[:]:
         root.removeHandler(existing)
-    handler = logging.StreamHandler(sys.stderr if not quiet else open(os.devnull, "w", encoding="utf-8"))
+    handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logging.Formatter("%(message)s"))
     root.addHandler(handler)
     root.setLevel(level)
