@@ -219,7 +219,8 @@ class KFX_EPUB(
         if os.environ.get("KFX2EPUB_REPRODUCIBLE") == "1":
             return datetime.datetime(1980, 1, 1)
 
-        return datetime.datetime.utcnow()
+        # naive UTC: callers append "Z" to isoformat()
+        return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
     def decompile_to_epub(self):
         return self.generate_epub()
