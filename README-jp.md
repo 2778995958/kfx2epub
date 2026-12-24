@@ -42,12 +42,13 @@ Python 3.10 以上を推奨します。
 安全側のインストールコマンド：
 
 ```bash
-python -m pip install lxml Pillow pypdf
+python -m pip install lxml Pillow pypdf pypdfium2
 ```
 
 - `lxml`：EPUB / XHTML / OPF などの XML 構造を処理します。
 - `Pillow`：画像の読み込み、サイズ判定、変換を処理します。
 - `pypdf`：PDF 関連リソースを処理します。プロジェクト内にも bundled 版がありますが、別途インストールしておくと安全です。
+- `pypdfium2`：Calibre がない環境で PDF ページを画像に変換します。
 
 ## 使い方
 
