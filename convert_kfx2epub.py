@@ -629,6 +629,46 @@ def run_convert(parsed, command):
                 pass
 
 
+def git_commit(root):
+    """Short hash of the commit checked out at root, or None. Reads files only (contract 3.6)."""
+    try:
+        def read(path):
+            return path.read_text(encoding="utf-8").strip()
+
+        git_dir = root / ".git"
+        if git_dir.is_file():  # linked worktree or submodule
+            link = read(git_dir)
+            if not link.startswith("gitdir:"):
+                return None
+            git_dir = root / link[len("gitdir:"):].strip()
+        common_dir = git_dir
+        if (git_dir / "commondir").is_file():
+            common_dir = git_dir / read(git_dir / "commondir")
+
+        value = read(git_dir / "HEAD")
+        if value.startswith("ref:"):
+            ref = value[len("ref:"):].strip()
+            if not ref.startswith("refs/") or ".." in ref:
+                return None
+            for base in (git_dir, common_dir):
+                if (base / ref).is_file():
+                    value = read(base / ref)
+                    break
+            else:
+                value = ""
+                for line in read(common_dir / "packed-refs").splitlines():
+                    commit, _, name = line.partition(" ")
+                    if name == ref:
+                        value = commit
+                        break
+
+        if len(value) not in (40, 64) or not set(value) <= set("0123456789abcdef"):
+            return None
+        return value[:7]
+    except (OSError, ValueError):
+        return None
+
+
 def format_version():
     machine = platform.machine().lower()
     arch = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
@@ -638,7 +678,7 @@ def format_version():
         "api": API_VERSION,
         "tool": "kfx2epub",
         "version": KFXLIB_VERSION,
-        "commit": None,
+        "commit": None if getattr(sys, "frozen", False) else git_commit(APP_DIR),
         "runtime": f"Python {platform.python_version()}",
         "platform": f"{os_name}-{arch}",
     }
