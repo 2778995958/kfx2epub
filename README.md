@@ -176,6 +176,10 @@ archived_epub/dupname3/[作者] 書名.epub
 - `convert_kfx2epub.py`：主程式入口
 - `kfxlib/`：KFX 解析與 EPUB 產生核心
 
+## 授權
+
+本專案以 GNU General Public License v3.0 授權發布，詳見 [LICENSE](LICENSE) 檔案。`kfxlib` 衍生自 John Howell 的 KFX Input，該專案以 GPL v3 授權。
+
 ## 致謝
 
 本工具基於 KFX Input / kfxlib 相關成果整理與使用，感謝作者 jhowell 的開發與維護。

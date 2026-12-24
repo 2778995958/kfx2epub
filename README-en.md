@@ -174,6 +174,10 @@ Illustration-style images are detected from the final XHTML DOM. If an image is 
 - `convert_kfx2epub.py`: main program entry point.
 - `kfxlib/`: KFX parsing and EPUB generation core.
 
+## License
+
+This project is distributed under the GNU General Public License v3.0; see the [LICENSE](LICENSE) file. `kfxlib` is derived from KFX Input by John Howell, which is licensed under GPL v3.
+
 ## Credits
 
 This tool is based on and uses work related to KFX Input / kfxlib. Thanks to jhowell for developing and maintaining it.
