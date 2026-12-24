@@ -42,12 +42,13 @@ Python 3.10 or later is recommended.
 Safe installation command:
 
 ```bash
-python -m pip install lxml Pillow pypdf
+python -m pip install lxml Pillow pypdf pypdfium2
 ```
 
 - `lxml`: handles EPUB / XHTML / OPF XML structures.
 - `Pillow`: handles image loading, size detection, and conversion.
 - `pypdf`: handles PDF-related resources; the project already includes a bundled copy, but installing it separately is a safe fallback.
+- `pypdfium2`: renders PDF pages to images when Calibre is not available.
 
 ## Usage
 

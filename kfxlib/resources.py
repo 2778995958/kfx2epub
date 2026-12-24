@@ -1,3 +1,4 @@
+import contextlib
 import io
 import os
 from PIL import Image
@@ -345,6 +346,8 @@ def convert_pdf_page_to_jpeg(location, pdf_data, page_num, reported_errors=None)
                     creationflags=subprocess.DETACHED_PROCESS if IS_WINDOWS else 0)
             except subprocess.CalledProcessError as e:
                 raise ValueError(f"Failed to render PDF, pdftoppm errorcode: {e.returncode}")
+    else:
+        render_pdf_page_with_pdfium(pdf_file, page_num, os.path.join(jpeg_dir, "page-images-%d.jpg" % page_num))
 
     for dirpath, dirnames, filenames in os.walk(jpeg_dir):
         if len(filenames) != 1:
@@ -361,6 +364,26 @@ def convert_pdf_page_to_jpeg(location, pdf_data, page_num, reported_errors=None)
         raise Exception("pdftoppm  %s page %d created no files" % (location, page_num))
 
     return jpeg_data
+
+
+def render_pdf_page_with_pdfium(pdf_file, page_num, jpeg_file):
+    # Used without calibre, which is what normally provides pdftoppm.
+    try:
+        import pypdfium2
+    except ImportError as e:
+        raise RuntimeError(
+            "pypdfium2 is required to render PDF pages when calibre is not available (pip install pypdfium2)") from e
+
+    with contextlib.closing(pypdfium2.PdfDocument(pdf_file)) as pdf:
+        pdf.init_forms()     # needed for form fields to be drawn, as pdftoppm does
+
+        if not 1 <= page_num <= len(pdf):
+            raise ValueError("PDF page %d is out of range (1-%d)" % (page_num, len(pdf)))
+
+        with contextlib.closing(pdf[page_num - 1]) as page:
+            with contextlib.closing(page.render(scale=PDF_TO_IMAGE_DPI / 72)) as bitmap:
+                with bitmap.to_pil() as img, disable_debug_log():
+                    img.convert("RGB").save(jpeg_file, "JPEG", dpi=(PDF_TO_IMAGE_DPI, PDF_TO_IMAGE_DPI))
 
 
 def get_pdf_reader(pdf_data, pdf_cache):
