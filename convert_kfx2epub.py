@@ -833,6 +833,16 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, recursive=True):
     return 0 if fail_count == 0 else 1
 
 
+def positive_int(value):
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive integer: {value!r}")
+    return number
+
+
 def run_old_batch(args):
     parser = argparse.ArgumentParser(
         description=(
@@ -857,6 +867,17 @@ def run_old_batch(args):
         nargs="?",
         default=str(APP_DIR / "archived_epub"),
         help="Output folder. Defaults to archived_epub next to this script.",
+    )
+
+    parser.add_argument(
+        "-w",
+        "--workers",
+        type=positive_int,
+        metavar="N",
+        help=(
+            "Accepted for CLI compatibility and ignored: this script converts "
+            "sequentially. Use convert_kfx2epub_fast.py for the parallel variant."
+        ),
     )
 
     parser.add_argument(
