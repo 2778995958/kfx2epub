@@ -2331,7 +2331,15 @@ class EPUB_Output(object):
             zf.writestr(self.zip_timestamp_info("META-INF/container.xml"), self.container_xml())
 
             for filename, oebps_file in sorted(self.oebps_files.items()):
-                zf.writestr(self.zip_timestamp_info(self.OEBPS_DIR + filename), oebps_file.binary_data)
+                entry_name = self.OEBPS_DIR + filename
+                segments = entry_name.split("/")
+
+                # last line of defence against entries escaping the output namespace
+                if (entry_name.startswith("/") or "\\" in entry_name or "." in segments or ".." in segments or
+                        re.match(r"/*[A-Za-z]:", filename)):
+                    raise Exception("Unsafe EPUB entry name: %r" % entry_name)
+
+                zf.writestr(self.zip_timestamp_info(entry_name), oebps_file.binary_data)
 
         data = file.getvalue()
         file.close()

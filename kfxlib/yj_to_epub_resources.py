@@ -296,6 +296,8 @@ class KFX_EPUB_Resources(object):
 
         safe_location = re.sub(r"[^A-Za-z0-9_/.-]", "_", location)
         safe_location = safe_location.replace("//", "/x/")
+        # the location comes from the book: no "." or ".." path segments
+        safe_location = "/".join("_" * len(s) if s in (".", "..") else s for s in safe_location.split("/"))
 
         path, sep, name = safe_location.rpartition("/")
         path += sep
