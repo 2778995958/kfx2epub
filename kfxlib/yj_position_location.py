@@ -1130,6 +1130,8 @@ class BookPosLoc(object):
         return has_yj_location_pid_map
 
     def create_approximate_page_list(self, desired_num_pages):
+        # the caller asked for page numbers, so EPUB output must not drop them
+        self.page_numbers_requested = True
 
         if self.cde_type not in [None, "EBOK", "EBSP", "PDOC"]:
             log.error("Cannot create page numbers for KFX %s" % self.cde_type)
