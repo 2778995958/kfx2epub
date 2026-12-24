@@ -48,19 +48,37 @@ def sanitize_filename(name):
     return name.translate(table)
 
 
-def unique_output_file(output_path, clean_filename):
-    output_file = output_path / clean_filename
-    if not output_file.exists():
-        return output_file
+def output_candidates(output_path, clean_filename):
+    """Yield the output path, then dupname1/, dupname2/, ... alternatives."""
+    yield output_path / clean_filename
 
     index = 1
     while True:
-        duplicate_folder = output_path / f"dupname{index}"
-        output_file = duplicate_folder / clean_filename
-        if not output_file.exists():
-            duplicate_folder.mkdir(parents=True, exist_ok=True)
-            return output_file
+        yield output_path / f"dupname{index}" / clean_filename
         index += 1
+
+
+def write_unique_output_file(output_path, clean_filename, data):
+    """Write data to the first free candidate, claiming its name atomically."""
+    for output_file in output_candidates(output_path, clean_filename):
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            f = open(output_file, "xb")
+        except FileExistsError:
+            continue
+        except PermissionError:
+            # Windows reports a directory with this name as PermissionError.
+            if output_file.is_dir():
+                continue
+            raise
+
+        try:
+            with f:
+                f.write(data)
+        except BaseException:
+            output_file.unlink(missing_ok=True)
+            raise
+        return output_file
 
 
 def convert_single_file(file_path, output_path):
@@ -77,14 +95,12 @@ def convert_single_file(file_path, output_path):
 
         raw_filename = f"[{author}] {title}"
         clean_filename = sanitize_filename(raw_filename) + ".epub"
-        output_file = unique_output_file(output_path, clean_filename)
 
         epub_data = converter.decompile_to_epub()
         book.final_actions()
 
         if epub_data:
-            with open(output_file, "wb") as f:
-                f.write(epub_data)
+            output_file = write_unique_output_file(output_path, clean_filename, epub_data)
             return True, file.name, output_file.name, None
         else:
             return False, file.name, None, "Generated EPUB data is empty."
@@ -107,7 +123,7 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, max_workers=None, recursive
 
     if not input_path.exists():
         print(f"❌ Error: input path not found: '{input_path}'")
-        return
+        return 1
 
     output_path.mkdir(parents=True, exist_ok=True)
 
@@ -121,7 +137,7 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, max_workers=None, recursive
             print(
                 "💡 Hint: the input is a file, but it is not a .kfx or .kfx-zip file."
             )
-            return
+            return 1
     else:
         if recursive:
             kfx_files = list(input_path.rglob("*.kfx-zip")) + list(
@@ -140,7 +156,7 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, max_workers=None, recursive
             print(
                 "   Drag a folder onto the script or pass a folder path to include subfolders."
             )
-        return
+        return 1
 
     print(
         f"🔍 Found {len(kfx_files)} file(s)"
@@ -159,7 +175,11 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, max_workers=None, recursive
         }
 
         for future in as_completed(futures):
-            success, src_name, out_name, err_msg = future.result()
+            try:
+                success, src_name, out_name, err_msg = future.result()
+            except Exception as e:
+                # e.g. BrokenProcessPool after a worker process crashed
+                success, src_name, out_name, err_msg = False, futures[future].name, None, str(e)
             if success:
                 print(f"✅ [{src_name}] -> {out_name}")
                 success_count += 1
@@ -170,6 +190,7 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, max_workers=None, recursive
     print("-" * 50)
     print("🎉 Batch processing finished.")
     print(f"📊 Result: {success_count} succeeded, {fail_count} failed")
+    return 0 if fail_count == 0 else 1
 
 
 if __name__ == "__main__":
@@ -210,11 +231,15 @@ if __name__ == "__main__":
     )
 
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error(f"argument -w/--workers: must be a positive integer, got {args.workers}")
     recursive = args.input_dir is not None
     input_dir = args.input_dir if recursive else str(script_dir / "archived_kfx")
-    batch_convert_kfx_to_epub(
-        input_dir,
-        args.output_dir,
-        max_workers=args.workers,
-        recursive=recursive,
+    sys.exit(
+        batch_convert_kfx_to_epub(
+            input_dir,
+            args.output_dir,
+            max_workers=args.workers,
+            recursive=recursive,
+        )
     )
