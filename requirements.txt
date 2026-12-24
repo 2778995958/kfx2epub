@@ -1,4 +1,5 @@
 lxml
 Pillow
-pypdf
+pypdf>=5.0.0,<8
+pypdfium2==5.16.0
 beautifulsoup4

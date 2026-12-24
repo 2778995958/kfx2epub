@@ -277,7 +277,8 @@ def combine_images_into_pdf(ordered_images, metadata=None, is_rtl=False, outline
             else:
                 log.warning("Existing PDF outline left unchanged")
 
-        writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+        # Both options default to True; their keyword names differ between pypdf 6 and 7.
+        writer.compress_identical_objects()
 
         updated_file = io.BytesIO()
         writer.write(updated_file)
