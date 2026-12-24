@@ -76,7 +76,7 @@ def tempdir():
         if calibre_temp:
             tempdir_ = PersistentTemporaryDirectory()
         else:
-            tempdir_ = tempfile.mkdtemp()
+            tempdir_ = tempfile.mkdtemp(prefix="kfx2epub-")
 
             if not atexit_set_:
                 atexit.register(temp_file_cleanup)
