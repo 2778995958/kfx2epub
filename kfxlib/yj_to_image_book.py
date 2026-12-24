@@ -295,7 +295,7 @@ def combine_images_into_pdf(ordered_images, metadata=None, is_rtl=False, outline
 
 def add_pdf_outline(pdf_writer, outline_entries, parent=None):
     for outline_entry in outline_entries:
-        new_entry = pdf_writer.add_outline_item(outline_entry.title, outline_entry.page_num, parent=parent)
+        new_entry = pdf_writer.add_outline_item(title=outline_entry.title, page_number=outline_entry.page_num, parent=parent)
 
         if outline_entry.children:
             add_pdf_outline(pdf_writer, outline_entry.children, new_entry)
