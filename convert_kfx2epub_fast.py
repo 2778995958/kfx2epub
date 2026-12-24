@@ -3,7 +3,9 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import multiprocessing
 import os
 from pathlib import Path
+import re
 import sys
+import unicodedata
 
 
 def app_dir():
@@ -30,6 +32,11 @@ def get_default_workers():
     return max(1, total_cores // 2)
 
 
+# File name limit of common filesystems (255 UTF-8 bytes also fits Windows' 255 UTF-16 units).
+MAX_NAME_BYTES = 255
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
 def sanitize_filename(name):
     """Convert characters that are not allowed in filesystem filenames to safe full-width variants."""
     table = str.maketrans(
@@ -46,6 +53,45 @@ def sanitize_filename(name):
         }
     )
     return name.translate(table)
+
+
+def shorten_to_bytes(text, limit):
+    """
+    Cut text to at most limit UTF-8 bytes, ending with an ellipsis if anything was removed.
+    Combining marks and variation selectors are not separated from their base character.
+    """
+    def size(value):
+        return len(value.encode("utf-8", "surrogatepass"))
+
+    if size(text) <= limit:
+        return text
+    if limit < size("…"):
+        return ""
+    end = 0
+    used = size("…")
+    while used + size(text[end]) <= limit:
+        used += size(text[end])
+        end += 1
+    while end and unicodedata.category(text[end]).startswith("M"):
+        end -= 1
+    return text[:end] + "…"
+
+
+def output_filename(author, title):
+    """
+    Build the '[Author] Title.epub' file name.
+    Control characters are removed (Windows rejects them in file names). A name longer than
+    MAX_NAME_BYTES in UTF-8 has its title shortened; if that leaves no room for any of the
+    title, the author is shortened as well.
+    """
+    author, title = (sanitize_filename(CONTROL_CHARS.sub("", part)) for part in (author, title))
+    room = MAX_NAME_BYTES - len("[] .epub")
+    author_size = len(author.encode("utf-8", "surrogatepass"))
+    short_title = shorten_to_bytes(title, room - author_size)
+    if author_size + len(short_title.encode("utf-8", "surrogatepass")) > room or (title and short_title in ("", "…")):
+        short_title = shorten_to_bytes(title, room // 2)
+        author = shorten_to_bytes(author, room - len(short_title.encode("utf-8", "surrogatepass")))
+    return f"[{author}] {short_title}.epub"
 
 
 def unique_output_file(output_path, clean_filename):
@@ -75,8 +121,7 @@ def convert_single_file(file_path, output_path):
         title = converter.title if converter.title else "Unknown"
         author = converter.authors[0] if converter.authors else "Unknown"
 
-        raw_filename = f"[{author}] {title}"
-        clean_filename = sanitize_filename(raw_filename) + ".epub"
+        clean_filename = output_filename(author, title)
         output_file = unique_output_file(output_path, clean_filename)
 
         epub_data = converter.decompile_to_epub()
