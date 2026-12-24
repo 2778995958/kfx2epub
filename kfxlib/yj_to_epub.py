@@ -206,7 +206,8 @@ class KFX_EPUB(
                 log.warning("Invalid KFX2EPUB_MODIFIED_TIME: %s" % override)
 
         datafile = getattr(book, "datafile", None)
-        if datafile is not None and datafile.is_zipfile():
+        # a book opened from a folder has no single file to take the time from
+        if datafile is not None and not os.path.isdir(datafile.name) and datafile.is_zipfile():
             try:
                 with datafile.as_ZipFile() as zf:
                     times = [i.date_time for i in zf.infolist()
