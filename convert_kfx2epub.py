@@ -26,9 +26,11 @@ import json
 import logging
 import os
 import platform
+import re
 import signal
 import struct
 import time
+import unicodedata
 import uuid
 import zipfile
 
@@ -104,6 +106,11 @@ def emit_text(text):
     sys.stdout.flush()
 
 
+# File name limit of common filesystems (255 UTF-8 bytes also fits Windows' 255 UTF-16 units).
+MAX_NAME_BYTES = 255
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
 def sanitize_filename(name):
     """
     Convert characters that are not allowed in filesystem filenames to safe full-width variants.
@@ -120,6 +127,45 @@ def sanitize_filename(name):
         "|": "｜",
     })
     return name.translate(table)
+
+
+def shorten_to_bytes(text, limit):
+    """
+    Cut text to at most limit UTF-8 bytes, ending with an ellipsis if anything was removed.
+    Combining marks and variation selectors are not separated from their base character.
+    """
+    def size(value):
+        return len(value.encode("utf-8", "surrogatepass"))
+
+    if size(text) <= limit:
+        return text
+    if limit < size("…"):
+        return ""
+    end = 0
+    used = size("…")
+    while used + size(text[end]) <= limit:
+        used += size(text[end])
+        end += 1
+    while end and unicodedata.category(text[end]).startswith("M"):
+        end -= 1
+    return text[:end] + "…"
+
+
+def output_filename(author, title):
+    """
+    Build the '[Author] Title.epub' file name.
+    Control characters are removed (Windows rejects them in file names). A name longer than
+    MAX_NAME_BYTES in UTF-8 has its title shortened; if that leaves no room for any of the
+    title, the author is shortened as well.
+    """
+    author, title = (sanitize_filename(CONTROL_CHARS.sub("", part)) for part in (author, title))
+    room = MAX_NAME_BYTES - len("[] .epub")
+    author_size = len(author.encode("utf-8", "surrogatepass"))
+    short_title = shorten_to_bytes(title, room - author_size)
+    if author_size + len(short_title.encode("utf-8", "surrogatepass")) > room or (title and short_title in ("", "…")):
+        short_title = shorten_to_bytes(title, room // 2)
+        author = shorten_to_bytes(author, room - len(short_title.encode("utf-8", "surrogatepass")))
+    return f"[{author}] {short_title}.epub"
 
 
 def unique_output_file(output_path, clean_filename):
@@ -488,7 +534,10 @@ def write_atomic(final_path, data, force):
         raise CliError("OUTPUT_EXISTS", f"輸出路徑已存在：{final_path}")
 
     token = uuid.uuid4().hex[:8]
-    temporary = os.path.join(directory, f".{os.path.basename(final_path)}.kfx2epub-{token}.part")
+    suffix = f".kfx2epub-{token}.part"
+    # The temporary name is longer than the target name and must respect the same limit.
+    stem = shorten_to_bytes(os.path.basename(final_path), MAX_NAME_BYTES - len(suffix) - 1)
+    temporary = os.path.join(directory, f".{stem}{suffix}")
     try:
         with open(temporary, "wb") as stream:
             stream.write(data)
@@ -597,7 +646,7 @@ def run_convert(parsed, command):
                 output_dir.mkdir(parents=True, exist_ok=True)
                 author = summary["authors"][0] if summary["authors"] else "Unknown"
                 title = summary["title"] or "Unknown"
-                output = str(unique_output_file(output_dir, sanitize_filename(f"[{author}] {title}") + ".epub"))
+                output = str(unique_output_file(output_dir, output_filename(author, title)))
             else:
                 output = os.path.abspath(out_arg)
             write_atomic(output, data, force)
@@ -800,8 +849,7 @@ def batch_convert_kfx_to_epub(input_dir, output_dir, recursive=True):
             title = converter.title if converter.title else "Unknown"
             author = converter.authors[0] if converter.authors else "Unknown"
 
-            raw_filename = f"[{author}] {title}"
-            clean_filename = sanitize_filename(raw_filename) + ".epub"
+            clean_filename = output_filename(author, title)
             output_file = unique_output_file(output_path, clean_filename)
 
             if output_file.parent != output_path:
