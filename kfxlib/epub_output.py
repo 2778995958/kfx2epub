@@ -508,7 +508,7 @@ class EPUB_Output(object):
             else:
                 self.ncx_toc.append(TocEntry("Content", target=self.book_parts[0].filename))
 
-        if not KEEP_PAGE_NUMBERS:
+        if not (KEEP_PAGE_NUMBERS or getattr(getattr(self, "book", None), "page_numbers_requested", False)):
             self.remove_page_markers()
 
         if not self.generate_epub2:

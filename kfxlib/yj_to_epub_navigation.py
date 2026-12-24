@@ -173,7 +173,8 @@ class KFX_EPUB_Navigation(object):
                         log.warning("Unexpected page_list nav_unit_name: %s" % nav_unit_name)
 
                     if label:
-                        if nav_container_name == APPROXIMATE_PAGE_LIST and not (KEEP_APPROX_PG_NUMS or DEBUG_PAGES):
+                        keep_approximate = KEEP_APPROX_PG_NUMS or getattr(self.book, "page_numbers_requested", False)
+                        if nav_container_name == APPROXIMATE_PAGE_LIST and not (keep_approximate or DEBUG_PAGES):
                             if not self.approximate_pages_removed:
                                 log.warning("Removing approximate page numbers previously produced by KFX Output")
                                 self.approximate_pages_removed = True
