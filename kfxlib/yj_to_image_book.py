@@ -119,7 +119,7 @@ class KFX_IMAGE_BOOK(object):
                     new_width = image_resource.width // 2
                     left_image = crop_image(
                         image_resource.raw_media, image_resource.location, image_resource.width, image_resource.height,
-                        0, new_width, 0, 0)
+                        0, image_resource.width - new_width, 0, 0)
                     left = ImageResource(
                         image_resource.format, suffix_location(image_resource.location, "-L"), left_image, image_resource.height, new_width)
 
@@ -127,7 +127,8 @@ class KFX_IMAGE_BOOK(object):
                         image_resource.raw_media, image_resource.location, image_resource.width, image_resource.height,
                         new_width, 0, 0, 0)
                     right = ImageResource(
-                        image_resource.format, suffix_location(image_resource.location, "-R"), right_image, image_resource.height, new_width)
+                        image_resource.format, suffix_location(image_resource.location, "-R"), right_image, image_resource.height,
+                        image_resource.width - new_width)
 
                     if not is_rtl:
                         ordered_images.append(left)

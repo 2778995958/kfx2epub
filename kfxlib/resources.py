@@ -712,11 +712,11 @@ def crop_image(raw_media, resource_name, resource_width, resource_height, margin
         img = Image.open(io.BytesIO(raw_media))
         orig_width, orig_height = img.size
         crop_left = int(margin_left * orig_width / resource_width)
-        crop_right = orig_width - int(margin_right * orig_width / resource_width) - 1
+        crop_right = orig_width - int(margin_right * orig_width / resource_width)
         crop_top = int(margin_top * orig_height / resource_height)
-        crop_bottom = orig_height - int(margin_bottom * orig_height / resource_height) - 1
+        crop_bottom = orig_height - int(margin_bottom * orig_height / resource_height)
 
-        if crop_right < crop_left or crop_bottom < crop_top:
+        if crop_right <= crop_left or crop_bottom <= crop_top:
             log.warning("cropping entire %s image resource %s (%d, %d) by (%d, %d, %d, %d)" % (
                 img.format, resource_name, orig_width, orig_height, crop_left, crop_top, crop_right, crop_bottom))
 
